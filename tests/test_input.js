@@ -2,7 +2,7 @@
 // Input: hotkeys, end-screen control gating, listener registration, speed scaling.
 const { loadTD } = require('./harness');
 const A = require('./assert');
-const { pathAdjacentCells, placeEnemy } = require('./helpers');
+const { pathAdjacentCells, placeEnemy, freeCells } = require('./helpers');
 
 function soundStub() {
   return new Proxy({}, { get: () => function () {} });
@@ -218,6 +218,59 @@ A.test('paused / over games do not advance via step', () => {
   g.over = true;
   g.step(1 / 60);
   A.eq(g.time, t0, 'game over freezes sim');
+});
+
+A.group('input: board click selection');
+
+A.test('clicking a placed tower selects it even with a build tool armed', () => {
+  const { TD, g } = inGame();
+  const cells = pathAdjacentCells(g);
+  const t = g.buildTower('archer', cells[0].x, cells[0].y).tower;
+  TD.handleKey('2');
+  A.eq(g.buildSel, 'cannon', 'build tool armed');
+  TD.handleBoardClick(t.cx, t.cy, t.x, t.y);
+  A.eq(g.selectedTowerId, t.id, 'board tower selected despite armed tool');
+  A.eq(g.buildSel, 'cannon', 'build tool stays armed for chaining');
+  TD.handleKey('u');
+  A.eq(t.level, 2, 'U upgrades immediately, no deselect needed');
+});
+
+A.test('placing a tower auto-selects it and keeps chaining', () => {
+  const { TD, g } = inGame();
+  const cells = pathAdjacentCells(g);
+  TD.handleKey('1');
+  TD.handleBoardClick(cells[0].x, cells[0].y, 0, 0);
+  A.eq(g.towers.length, 1, 'placed');
+  A.eq(g.selectedTowerId, g.towers[0].id, 'new tower auto-selected');
+  A.eq(g.buildSel, 'archer', 'tool stays armed');
+  TD.handleBoardClick(cells[1].x, cells[1].y, 0, 0);
+  A.eq(g.towers.length, 2, 'second placement builds while armed');
+  A.eq(g.selectedTowerId, g.towers[1].id, 'selection follows newest tower');
+});
+
+A.test('tower clicks work with no tool armed; empty ground deselects', () => {
+  const { TD, g } = inGame();
+  const cells = pathAdjacentCells(g);
+  const t = g.buildTower('archer', cells[0].x, cells[0].y).tower;
+  g.selectedTowerId = t.id;
+  const free = freeCells(g)[0];
+  TD.handleBoardClick(free.x, free.y, 0, 0);
+  A.eq(g.selectedTowerId, 0, 'empty click deselects');
+  TD.handleBoardClick(t.cx, t.cy, t.x, t.y);
+  A.eq(g.selectedTowerId, t.id, 'tower click selects with no tool armed');
+  A.eq(g.buildSel, null, 'no tool got armed');
+});
+
+A.test('board clicks are ignored while paused or on end screens', () => {
+  const { TD, g } = inGame();
+  const cells = pathAdjacentCells(g);
+  const t = g.buildTower('archer', cells[0].x, cells[0].y).tower;
+  g.paused = true;
+  TD.handleBoardClick(t.cx, t.cy, t.x, t.y);
+  A.eq(g.selectedTowerId, 0, 'paused ignores board clicks');
+  g.paused = false; g.over = true;
+  TD.handleBoardClick(t.cx, t.cy, t.x, t.y);
+  A.eq(g.selectedTowerId, 0, 'game over ignores board clicks');
 });
 
 process.exit(A.summary('input') > 0 ? 1 : 0);

@@ -2237,10 +2237,13 @@ Renderer.prototype.render = function (dtReal) {
   // hover / ghost
   var hover = g.hoverCell;
   if (hover) {
+    // A cell holding a tower is a click-to-select target, not an invalid build site,
+    // so it gets a neutral blue highlight instead of the red "cannot build" one.
+    var hovTower = g.towerGrid[hover.x + ',' + hover.y];
     var valid = g.buildSel ? g.canBuild(g.buildSel, hover.x, hover.y).ok : g.cellFree(hover.x, hover.y);
-    ctx.fillStyle = valid ? 'rgba(120,255,140,0.15)' : 'rgba(255,80,60,0.18)';
+    ctx.fillStyle = hovTower ? 'rgba(120,200,255,0.15)' : valid ? 'rgba(120,255,140,0.15)' : 'rgba(255,80,60,0.18)';
     ctx.fillRect(hover.x * CELL, hover.y * CELL, CELL, CELL);
-    ctx.strokeStyle = valid ? 'rgba(120,255,140,0.7)' : 'rgba(255,80,60,0.8)';
+    ctx.strokeStyle = hovTower ? 'rgba(120,200,255,0.8)' : valid ? 'rgba(120,255,140,0.7)' : 'rgba(255,80,60,0.8)';
     ctx.strokeRect(hover.x * CELL + 1, hover.y * CELL + 1, CELL - 2, CELL - 2);
     if (g.buildSel && valid) {
       var sdef = TOWERS[g.buildSel];
@@ -3096,25 +3099,7 @@ App.initCanvasInput = function () {
     var g = self.game, p = self.canvasToGame(e);
     var cx = Math.floor(p.x / CELL), cy = Math.floor(p.y / CELL);
     if (cx < 0 || cy < 0 || cx >= g.map.cols || cy >= g.map.rows) return;
-    if (self.aimMode === 'airstrike') {
-      var res = g.useAbility('airstrike', p.x, p.y);
-      if (res.ok) { self.sound.explode(true); self.aimMode = null; g.aimMode = null; }
-      else self.toast('Airstrike unavailable');
-      return;
-    }
-    if (g.buildSel) {
-      var r = g.buildTower(g.buildSel, cx, cy);
-      if (!r.ok) {
-        var msgs = { path: 'Cannot build on the path', blocked: 'Blocked terrain', occupied: 'Tile occupied', gold: 'Not enough gold (' + r.cost + 'g)', oob: 'Off the map', unknown: '?' };
-        self.toast(msgs[r.error] || 'Cannot build');
-      } else {
-        self.sound.click();
-      }
-      return;
-    }
-    var t = g.towerGrid[cx + ',' + cy];
-    if (t) { g.selectedTowerId = t.id; self.selSig = ''; self.sound.click(); }
-    else { g.selectedTowerId = 0; self.selSig = ''; }
+    TD.handleBoardClick(cx, cy, p.x, p.y);
   });
   cv.addEventListener('contextmenu', function (e) {
     e.preventDefault();
@@ -3156,6 +3141,38 @@ TD.handleKey = function (key) {
     if (key === 'w' || key === 'W') { App.useAb('freeze'); return; }
     if (key === 'e' || key === 'E') { App.useAb('goldrush'); return; }
   }
+};
+// Board click, extracted from the canvas listener so tests can drive it directly.
+// Selection rules: clicking a placed tower always selects it (even with a build
+// tool armed, so upgrades never need a deselect first); placing a tower selects
+// the new one while keeping the tool armed for chaining placements.
+TD.handleBoardClick = function (cx, cy, px, py) {
+  if (App.screen !== 'game' || !App.game) return;
+  var g = App.game;
+  if (g.paused || g.over || g.victory) return;
+  if (App.aimMode === 'airstrike') {
+    var res = g.useAbility('airstrike', px, py);
+    if (res.ok) { App.sound.explode(true); App.aimMode = null; g.aimMode = null; }
+    else App.toast('Airstrike unavailable');
+    return;
+  }
+  var t = g.towerGrid[cx + ',' + cy];
+  if (t) {
+    g.selectedTowerId = t.id; App.selSig = ''; App.sound.click();
+    return;
+  }
+  if (g.buildSel) {
+    var r = g.buildTower(g.buildSel, cx, cy);
+    if (!r.ok) {
+      var msgs = { path: 'Cannot build on the path', blocked: 'Blocked terrain', occupied: 'Tile occupied', gold: 'Not enough gold (' + r.cost + 'g)', oob: 'Off the map', unknown: '?' };
+      App.toast(msgs[r.error] || 'Cannot build');
+    } else {
+      App.sound.click();
+      g.selectedTowerId = r.tower.id; App.selSig = '';
+    }
+    return;
+  }
+  g.selectedTowerId = 0; App.selSig = '';
 };
 App.ensureAudio = function () {
   if (!this.soundStarted) {
