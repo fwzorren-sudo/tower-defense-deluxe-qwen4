@@ -57,6 +57,7 @@ h1.logo span{color:var(--gold)}
 .prow .dot{width:12px;height:12px;border-radius:50%;flex:0 0 12px;border:1px solid rgba(0,0,0,.5)}
 .prow .tags{color:var(--dim);font-size:10px;margin-left:auto;text-align:right}
 #selPanel{min-height:150px}
+#selPanel .closeSel{display:none}
 #selPanel .tname{font-weight:700;font-size:15px}
 #selPanel .tstats{color:var(--dim);font-size:12px;margin:4px 0;line-height:1.5}
 #selPanel .row{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
@@ -138,10 +139,17 @@ html,body{height:100%;height:100dvh}
   .ab{width:46px;height:46px}
   .ab .ai{font-size:16px}
   #abilRow{gap:5px}
-  /* tower panel is a bottom sheet over the lower panels, so it never gets clipped */
-  #selPanel{display:none;position:fixed;left:6px;right:6px;bottom:max(6px,env(safe-area-inset-bottom));max-height:46dvh;overflow-y:auto;z-index:15;min-height:0;box-shadow:0 -6px 24px rgba(0,0,0,.6)}
+  /* tower panel takes the build grid's place while a tower is selected, so Start Wave and abilities stay visible */
+  #gameScreen.tsel #buildbar{display:none}
+  #selPanel{display:none;order:2;flex:0 0 auto;margin:6px;min-height:0;position:relative}
   #selPanel.has{display:block}
-  #selPanel .btn{padding:8px 12px;font-size:13px}
+  #selPanel h3{display:none}
+  #selPanel .tname{font-size:14px;padding-right:70px}
+  #selPanel .tstats{font-size:11px;line-height:1.35;margin:2px 0;column-count:2;column-gap:10px}
+  #selPanel .tmodes button{font-size:10px;padding:3px 6px}
+  #selPanel .row{margin-top:4px}
+  #selPanel .btn{padding:7px 10px;font-size:12px}
+  #selPanel .closeSel{display:block;position:absolute;top:6px;right:6px}
 }
 @media (max-height:500px) and (min-aspect-ratio:1/1){
   #topbar{height:34px;min-height:34px;flex:0 0 34px;flex-wrap:nowrap;gap:6px;padding:0 6px}
@@ -166,10 +174,13 @@ html,body{height:100%;height:100dvh}
   #abilRow{gap:4px}
   .dialog{padding:12px 16px}
   /* tower panel floats over the map so nothing needs scrolling */
-  #selPanel{display:none;position:fixed;left:8px;bottom:60px;width:230px;max-height:calc(100dvh - 100px);overflow-y:auto;z-index:15;min-height:0;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+  #selPanel{display:none;position:fixed;left:8px;bottom:58px;width:330px;max-height:calc(100dvh - 96px);overflow-y:auto;z-index:15;min-height:0;box-shadow:0 6px 24px rgba(0,0,0,.6)}
   #selPanel.has{display:block}
-  #selPanel .tstats{font-size:11px;margin:2px 0}
+  #selPanel .tstats{font-size:11px;margin:2px 0;column-count:2;column-gap:10px;line-height:1.35}
+  #selPanel h3{display:none}
+  #selPanel .tname{padding-right:60px}
   #selPanel .btn{padding:6px 10px;font-size:12px}
+  #selPanel .closeSel{display:block;position:absolute;top:4px;right:4px}
   .tmodes button{padding:3px 6px}
 }
 </style>
@@ -2885,6 +2896,13 @@ App.updateAbilities = function () {
     if (lab) lab.textContent = cd > 0 ? Math.ceil(cd) + 's' : ABILITIES[name].key;
   }
 };
+App.placeSelPanel = function () {
+  var sp = document.getElementById('selPanel'), gs = document.getElementById('gameScreen'), sb = document.getElementById('sidebar');
+  if (!sp || !gs || !sb || !window.matchMedia) return;
+  var portrait = window.matchMedia('(max-aspect-ratio:1/1) and (max-width:900px)').matches;
+  if (portrait && sp.parentNode !== gs) gs.appendChild(sp);
+  else if (!portrait && sp.parentNode !== sb) sb.insertBefore(sp, sb.children[1] || null);
+};
 App.updateSelPanel = function () {
   var g = this.game;
   var t = g.selectedTowerId ? g.towerById(g.selectedTowerId) : null;
@@ -2905,6 +2923,8 @@ App.updateSelPanel = function () {
 App.renderSelPanel = function (t) {
   var body = this.el.selBody;
   var spnl = document.getElementById('selPanel'); if (spnl) spnl.classList.toggle('has', !!t);
+  var gsc = document.getElementById('gameScreen'); if (gsc) gsc.classList.toggle('tsel', !!t);
+  App.placeSelPanel();
   body.innerHTML = '';
   this.upBtn = null; this.sellBtn = null; this.specBtns = [];
   if (!t) {
@@ -2990,6 +3010,10 @@ App.renderSelPanel = function (t) {
   row.appendChild(sell);
   this.sellBtn = sell;
   body.appendChild(row);
+  var cl = document.createElement('button');
+  cl.className = 'btn small closeSel'; cl.textContent = 'Close';
+  cl.addEventListener('click', function () { App.game.selectedTowerId = 0; App.selSig = ''; App.updateSelPanel(); });
+  body.appendChild(cl);
 };
 App.upgradeSelected = function () {
   var g = this.game;
@@ -3415,7 +3439,8 @@ function initApp() {
   App.initCanvasInput();
   App.registerInput();
   window.addEventListener('resize', function () { App.fitCanvas(); });
-  window.addEventListener('orientationchange', function () { setTimeout(function () { App.fitCanvas(); }, 200); });
+  window.addEventListener('orientationchange', function () { setTimeout(function () { App.placeSelPanel(); App.fitCanvas(); }, 200); });
+  window.addEventListener('resize', function () { App.placeSelPanel(); });
   if (window.ResizeObserver && App.el && App.el.canvasWrap) new ResizeObserver(function () { App.fitCanvas(); }).observe(App.el.canvasWrap);
   App.showScreen('title');
 }
