@@ -157,13 +157,18 @@ html,body{height:100%;height:100dvh}
   #topbar label{font-size:10px !important}
   .spd button{padding:3px 7px;font-size:11px}
   #topbar .btn.small{padding:3px 8px;font-size:11px}
-  #buildbar{height:54px;flex:0 0 54px;gap:4px;padding:0 6px;touch-action:pan-x}
-  .bbtn{width:84px;height:44px;flex-direction:row;gap:4px;padding:0 4px;border-radius:8px}
-  .bbtn canvas{width:20px;height:20px}
+  /* build bar is a vertical column on the left so the map gets the full height */
+  #gameScreen.on{display:grid;grid-template-columns:62px minmax(0,1fr) 150px;grid-template-rows:34px minmax(0,1fr)}
+  #topbar{grid-column:1/-1;grid-row:1}
+  #main{display:contents}
+  #canvasWrap{grid-column:2;grid-row:2}
+  #buildbar{grid-column:1;grid-row:2;height:auto;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:2px;padding:3px;border-top:0;border-right:1px solid var(--edge);overflow-x:hidden;overflow-y:auto;touch-action:pan-y}
+  .bbtn{width:100%;height:38px;flex-direction:column;gap:0;padding:1px;border-radius:7px}
+  .bbtn canvas{width:16px;height:16px}
   .bbtn .hk{display:none}
-  .bbtn .bn{font-size:10px}
-  .bbtn .bc{font-size:10px}
-  #sidebar{width:150px;flex:0 0 150px;padding:6px;gap:6px;touch-action:pan-y}
+  .bbtn .bn{font-size:8px;line-height:1.1}
+  .bbtn .bc{font-size:8px;line-height:1.1}
+  #sidebar{grid-column:3;grid-row:2;width:auto;padding:6px;gap:6px;touch-action:pan-y}
   #previewList{display:none}
   #sidebar .pb h3{margin-bottom:3px;font-size:10px}
   #btnWave{font-size:11px;padding:6px 4px !important;margin-top:0 !important}
@@ -174,7 +179,7 @@ html,body{height:100%;height:100dvh}
   #abilRow{gap:4px}
   .dialog{padding:12px 16px}
   /* tower panel floats over the map so nothing needs scrolling */
-  #selPanel{display:none;position:fixed;left:8px;bottom:58px;width:330px;max-height:calc(100dvh - 96px);overflow-y:auto;z-index:15;min-height:0;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+  #selPanel{display:none;position:fixed;left:70px;bottom:8px;width:330px;max-height:calc(100dvh - 54px);overflow-y:auto;z-index:15;min-height:0;box-shadow:0 6px 24px rgba(0,0,0,.6)}
   #selPanel.has{display:block}
   #selPanel .tstats{font-size:11px;margin:2px 0;column-count:2;column-gap:10px;line-height:1.35}
   #selPanel h3{display:none}
@@ -2778,6 +2783,7 @@ App.buildBuildBar = function () {
       var cs = document.createElement('span'); cs.className = 'bc'; cs.textContent = def.cost[0] + 'g';
       b.appendChild(cs);
       b.addEventListener('click', function () {
+        App.aimMode = null; App.game.aimMode = null;
         App.game.buildSel = (App.game.buildSel === type ? null : type);
         App.updateBuildSel();
         App.sound.click();
@@ -3065,10 +3071,11 @@ App.useAb = function (name) {
   var g = this.game;
   if (!g) return;
   if (name === 'airstrike') {
+    if (App.aimMode === 'airstrike') { App.aimMode = null; g.aimMode = null; App.toast('Airstrike cancelled'); return; }
     if (g.abilityCd.airstrike > 0) { App.toast('Airstrike on cooldown'); return; }
     App.aimMode = 'airstrike';
     g.aimMode = 'airstrike';
-    App.toast('Click a target point for the airstrike');
+    App.toast('Tap the map to strike. Tap Airstrike again to cancel');
     return;
   }
   var res = g.useAbility(name);
